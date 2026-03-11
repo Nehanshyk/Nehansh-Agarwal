@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Dash: 10 Levels</title>
+    <!-- Tone.js for web audio synthesis -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+
+        :root {
+            --primary: #00f0ff;
+            --secondary: #ff0055;
+            --glass: rgba(20, 20, 35, 0.85);
+            --border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: #050505;
+            overflow: hidden;
+            font-family: 'Orbitron', sans-serif;
+            color: white;
+            user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            border-radius: 8px;
+        }
+
+        /* UI Overlays */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0,0,0,0.4);
+            backdrop-filter: blur(5px);
+            transition: opacity 0.3s;
+            z-index: 10;
+        }
+
+        .hidden {
+            opacity: 0;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .panel {
+            background: var(--glass);
+            border: 1px solid var(--border);
+            padding: 2rem;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            max-width: 600px;
+            width: 90%;
+            animation: float 6s ease-in-out infinite;
+        }
+
+        h1 {
+            font-size: 3rem;
+            margin: 0 0 1rem 0;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, #fff, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(0, 240, 255, 0.3);
+        }
+
+        .btn {
+            background: linear-gradient(45deg, var(--primary), #00aaff);
+            border: none;
+            padding: 15px 40px;
+            color: #000;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: 900;
+            font-size: 1.2rem;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.2s;
+            margin: 10px;
+            text-transform: uppercase;
+        }
+
+        .btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 20px var(--primary);
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .level-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .level-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 12px;
+            background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.2);
+            color: white;
+            font-size: 1.2rem;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: 0.2s;
+        }
+
+        .level-btn.locked {
+            opacity: 0.3;
+            cursor: not-allowed;
+            background: #222;
+        }
+
+        .level-btn:not(.locked):hover {
+            background: var(--primary);
+            color: black;
+            box-shadow: 0 0 15px var(--primary);
+        }
+
+        .color-picker {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .color-opt {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid white;
+        }
+
+        #hud {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-size: 1.2rem;
+            pointer-events: none;
+            text-shadow: 2px 2px 0 #000;
+            z-index: 5;
+        }
+
+        #progress-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 6px;
+            background: var(--primary);
+            width: 0%;
+            box-shadow: 0 0 10px var(--primary);
+            z-index: 5;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="settingsMenu" style="
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(20,20,30,0.95);
+    padding: 25px;
+    border-radius: 15px;
+    color: white;
+    width: 320px;
+    font-family: sans-serif;
+    display: none;
+    z-index: 9999;
+    box-shadow: 0 0 20px #000;
+">
+    <h2 style="text-align:center;margin-top:0;">Settings</h2>
+
+    <label>Music Volume</label>
+    <input id="musicVol" type="range" min="0" max="1" step="0.01" style="width:100%;">
+
+    <label>Sound Effects Volume</label>
+    <input id="sfxVol" type="range" min="0" max="1" step="0.01" style="width:100%;">
+
+    <label>Switch Level</label>
+    <select id="levelSelect" style="width:100%;padding:5px;margin-top:5px;">
+        <option value="1">Level 1</option>
+        <option value="2">Level 2</option>
+        <option value="3">Level 3</option>
+    </select>
+
+    <button id="goHome" style="width:100%;margin-top:10px;padding:8px;">Home Page</button>
+    <button id="quitGame" style="width:100%;margin-top:10px;padding:8px;background:#b33;">Quit Game</button>
+
+    <button id="closeSettings" style="width:100%;margin-top:15px;padding:8px;background:#555;">Close</button>
+</div>
+
+
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="progress-bar"></div>
+    <div id="hud" class="hidden">Attempt: <span id="attempt-count">1</span> | Level <span id="current-level-display">1</span></div>
+
+    <!-- MAIN MENU -->
+    <div id="menu-layer" class="ui-layer">
+        <div class="panel">
+            <h1>NEON DASH</h1>
+            <p>Select Level</p>
+            <div class="level-grid" id="level-grid">
+                <!-- Generated via JS -->
+            </div>
+            
+            <p style="margin-top: 20px; font-size: 0.9rem;">Customize Cube</p>
+            <div class="color-picker" id="skin-picker">
+                <!-- Generated via JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- PAUSE / DEATH MENU -->
+    <div id="pause-layer" class="ui-layer hidden">
+        <div class="panel">
+            <h2 id="pause-title">PAUSED</h2>
+            <button class="btn" onclick="game.restartLevel(true)">Restart</button>
+            <button class="btn" onclick="game.resume()" id="resume-btn">Resume</button>
+            <button class="btn" style="background: #444; color:white;" onclick="game.toMenu()">Menu</button>
+        </div>
+    </div>
+
+    <!-- WIN SCREEN -->
+    <div id="win-layer" class="ui-layer hidden">
+        <div class="panel">
+            <h1 style="color: #00ff88;">LEVEL COMPLETE!</h1>
+            <p>Nice moves!</p>
+            <button class="btn" onclick="game.nextLevel()">Next Level</button>
+            <button class="btn" style="background: #444; color:white;" onclick="game.toMenu()">Menu</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * GEOMETRY DASH CLONE ENGINE
+ */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Setup Resolution
+canvas.width = 1000;
+canvas.height = 600;
+
+// Game State
+const STATE = {
+    MENU: 0,
+    PLAYING: 1,
+    PAUSED: 2,
+    WIN: 3
+};
+
+// --- CONFIGURATION ---
+const GRAVITY = 0.6;
+const CUBE_JUMP = -10.5;
+// UFO mode allows continuous jumping/flying while holding the mouse/spacebar
+const UFO_JUMP = -7; 
+const SPEED_BASE = 6.5;
+const TILE_SIZE = 50;
+
+// Music configuration: Updated Level 1 for better sound quality
+const MUSIC_CONFIG = [
+    // Level 1: Energetic Minor Key Synth Pulse (F minor 7)
+    { notes: ["F3", "C4", "G4", "A4"], bpm: 150, pattern: '8n' }, 
+    // Level 2: Slightly faster (G minor 7)
+    { notes: ["G3", "D4", "A4", "Bb4"], bpm: 160, pattern: '8n' }, 
+    // Level 3: More intense (A minor 7)
+    { notes: ["A3", "E4", "B4", "C5"], bpm: 170, pattern: '16n' },
+    // Level 4
+    { notes: ["F4", "A4", "C5", "F5"], bpm: 150, pattern: '8n' },
+    // Level 5
+    { notes: ["G4", "B4", "D5", "G5"], bpm: 160, pattern: '8n' },
+    // Level 6
+    { notes: ["A4", "C#5", "E5", "A5"], bpm: 170, pattern: '16n' },
+    // Level 7
+    { notes: ["B4", "D#5", "F#5", "B5"], bpm: 180, pattern: '16n' },
+    // Level 8
+    { notes: ["C5", "E5", "G5", "C6"], bpm: 190, pattern: '16n' },
+    // Level 9
+    { notes: ["D5", "F5", "A5", "D6"], bpm: 200, pattern: '8n' },
+    // Level 10
+    { notes: ["E5", "G#5", "B5", "E6"], bpm: 210, pattern: '4n' }
+];
+
+// Palettes for 10 Levels (Bg, Ground, Object)
+const PALETTES = [
+    { bg: "#1a1a2e", g1: "#16213e", g2: "#0f3460", obj: "#e94560", name: "Stereo Start" },
+    { bg: "#222831", g1: "#393e46", g2: "#00adb5", obj: "#eeeeee", name: "Back On Track" },
+    { bg: "#2b1055", g1: "#7597de", g2: "#dca0d7", obj: "#fff", name: "Polargeist" },
+    { bg: "#000000", g1: "#2c3e50", g2: "#e74c3c", obj: "#f1c40f", name: "Dry Out" },
+    { bg: "#192a56", g1: "#273c75", g2: "#4cd137", obj: "#fbc531", name: "Base After Base" },
+    { bg: "#2f3640", g1: "#353b48", g2: "#e1b12c", obj: "#c23616", name: "Cant Let Go" },
+    { bg: "#000", g1: "#6D214F", g2: "#B33771", obj: "#182C61", name: "Jumper" },
+    { bg: "#0c2461", g1: "#1e3799", g2: "#4a69bd", obj: "#82ccdd", name: "Time Machine" },
+    { bg: "#2C3A47", g1: "#B33771", g2: "#F8EFBA", obj: "#58B19F", name: "Cycles" },
+    { bg: "#000000", g1: "#FC427B", g2: "#2C3A47", obj: "#55E6C1", name: "xStep" }
+];
+
+const SKINS = ['#00f0ff', '#ff0055', '#ffff00', '#00ff00', '#ffffff', '#aa00ff'];
+
+// --- CLASSES ---
+
+class Particle {
+    constructor(x, y, color, type = 'trail') {
+        this.x = x;
+        this.y = y;
+        this.size = Math.random() * 8 + 4;
+        this.color = color;
+        this.life = 1.0;
+        this.type = type; 
+        this.vx = (Math.random() - 0.5) * 5;
+        this.vy = (Math.random() - 0.5) * 5;
+    }
+
+    update() {
+        this.life -= 0.05;
+        if(this.type === 'explosion') {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.size *= 0.95;
+        } else {
+            this.x -= SPEED_BASE; 
+            this.size *= 0.9;
+        }
+    }
+
+    draw(ctx) {
+        ctx.globalAlpha = this.life;
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.rect(this.x, this.y, this.size, this.size);
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+    }
+}
+
+class Player {
+    constructor() {
+        this.w = 40;
+        this.h = 40;
+        this.reset();
+        this.color = SKINS[0];
+    }
+
+    reset() {
+        this.x = 200;
+        this.y = 0; 
+        this.dy = 0;
+        this.rotation = 0;
+        this.grounded = false;
+        this.dead = false; // Primary state flag
+        this.mode = 'cube'; 
+        this.isJumping = false; // Used for continuous UFO flight
+    }
+
+    jump() {
+        if (this.dead) return;
+        
+        if (this.mode === 'cube') {
+            if (this.grounded) {
+                this.dy = CUBE_JUMP;
+                this.grounded = false;
+                game.createParticles(this.x, this.y + this.h, 5, 'trail');
+            }
+        } else if (this.mode === 'ufo') {
+            this.dy = UFO_JUMP; 
+            game.createParticles(this.x, this.y + this.h/2, 3, 'trail');
+        }
+    }
+
+    update() {
+        if (this.dead) return;
+
+        // Gravity
+        this.dy += GRAVITY;
+        this.y += this.dy;
+
+        // Rotation logic
+        if (this.grounded) {
+            let r = this.rotation % 360;
+            if (r < 0) r += 360;
+            
+            if (r > 45 && r < 135) this.rotation = 90;
+            else if (r >= 135 && r < 225) this.rotation = 180;
+            else if (r >= 225 && r < 315) this.rotation = 270;
+            else this.rotation = 0;
+        } else {
+            if (this.mode === 'cube') this.rotation += 5;
+            if (this.mode === 'ufo') this.rotation = this.dy * 2;
+        }
+
+        // Floor collision (Global floor at Canvas Height - 100)
+        let floorY = canvas.height - 100;
+        if (this.y + this.h > floorY) {
+            this.y = floorY - this.h;
+            this.dy = 0;
+            this.grounded = true;
+        }
+        
+        // Ceiling collision (soft limit)
+        if (this.y < 0) {
+            this.y = 0;
+            this.dy = Math.abs(this.dy * 0.5); // Bounce off the ceiling
+        }
+    }
+
+    draw(ctx) {
+        if (this.dead) return;
+
+        ctx.save();
+        ctx.translate(this.x + this.w/2, this.y + this.h/2);
+        ctx.rotate(this.rotation * Math.PI / 180);
+        
+        // Glow
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = this.color;
+        
+        // Body
+        ctx.fillStyle = this.color;
+        ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+        
+        // Inner detail
+        ctx.fillStyle = "rgba(0,0,0,0.25)";
+        ctx.fillRect(-this.w/2 + 5, -this.h/2 + 5, this.w - 10, this.h - 10);
+        
+        // Eye (if UFO, add dome)
+        if (this.mode === 'ufo') {
+             ctx.fillStyle = "#fff";
+             ctx.beginPath();
+             // Draw a simple dome shape for the UFO
+             ctx.arc(0, -5, 15, Math.PI, 0); 
+             ctx.fill();
+        }
+
+        ctx.restore();
+    }
+}
+
+// --- LEVEL GENERATION ---
+function generateLevelData(levelNum) {
+    let objects = [];
+    const groundY = canvas.height - 100;
+    const length = 150 + (levelNum * 20); 
+    
+    // Initial safe space (10 tiles)
+    let currentX = 10 * TILE_SIZE;
+
+    // --- Obstacle Generation Loop ---
+    for (let i = 10; i < length; i++) {
+        let x = i * TILE_SIZE;
+        let r = Math.random();
+        let difficulty = levelNum / 10;
+        
+        // Ending safe zone
+        if (i > length - 20) {
+            continue;
+        }
+
+        // --- Portal Generation (Level 3+) ---
+        if (levelNum >= 3) {
+            if (i === Math.floor(length/4)) {
+                 objects.push({x: x, y: groundY - 100, w: 50, h: 100, type: 'portal_ufo'});
+                 i += 5; // Skip space after portal
+                 continue;
+            }
+            else if (i === Math.floor(length/2)) {
+                 objects.push({x: x, y: groundY - 100, w: 50, h: 100, type: 'portal_cube'});
+                 i += 5;
+                 continue;
+            }
+        }
+        
+        // --- UFO Ceiling Hazards (Levels 3+) ---
+        if (levelNum >= 3 && i % 8 === 0 && r < 0.25) {
+            if (Math.random() < 0.5) {
+                // High block at Y=0 (the very top)
+                objects.push({x: x, y: 0, w: 50, h: 50, type: 'block'}); 
+            } else {
+                // Downward spike slightly lower
+                objects.push({x: x, y: 50, w: 50, h: 50, type: 'spike_down'}); 
+            }
+        }
+
+        // --- Floor and Block Hazards ---
+        
+        // Spikes on the floor
+        if (r < 0.1 + (difficulty * 0.1)) {
+            objects.push({x: x, y: groundY, w: 50, h: 50, type: 'spike'}); 
+            if(levelNum > 3) i++; // Add a small gap after complex hazards
+        }
+        // Blocks (with spikes on top)
+        else if (r < 0.3 + (difficulty * 0.15)) {
+            let blockY = groundY - 50;
+            objects.push({x: x, y: blockY, w: 50, h: 50, type: 'block'});
+            
+            // Add spike on top of block for extra difficulty (50% chance, Level 2+)
+            if (Math.random() > 0.5 && levelNum > 1) {
+                // Spike needs to be placed at blockY - 50, right above the block
+                objects.push({x: x, y: blockY - 50, w: 50, h: 50, type: 'spike'});
+            }
+        }
+        // Checkpoint
+        else if (i % 50 === 0) {
+            objects.push({x: x, y: groundY - 50, w: 20, h: 100, type: 'checkpoint'});
+            i += 2; // Skip space after checkpoint
+        }
+    }
+
+    // Finish Line
+    objects.push({x: length * TILE_SIZE, y: 0, w: 50, h: canvas.height, type: 'finish'});
+
+    return objects;
+}
+
+
+// --- GAME ENGINE ---
+
+const game = {
+    state: STATE.MENU,
+    level: 1,
+    unlocked: 1,
+    objects: [],
+    particles: [],
+    cameraX: 0,
+    checkpoints: [],
+    activeCheckpoint: null,
+    attempt: 1,
+    
+    player: new Player(),
+    isMousePressed: false, // Track mouse state for UFO mode
+
+    init: function() {
+        const saved = localStorage.getItem('gd_unlocked');
+        if(saved) this.unlocked = parseInt(saved);
+        
+        this.player.color = SKINS[0]; 
+
+        // Input listeners
+        window.addEventListener('keydown', (e) => {
+            if(e.code === 'Space' || e.code === 'ArrowUp') {
+                if(this.state === STATE.PLAYING) {
+                    this.player.jump();
+                    this.player.isJumping = true;
+                }
+            }
+            if(e.code === 'Escape') {
+                if(this.state === STATE.PLAYING) this.pause();
+                else if(this.state === STATE.PAUSED) this.resume();
+            }
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            if(e.code === 'Space' || e.code === 'ArrowUp') {
+                this.player.isJumping = false;
+            }
+        });
+
+        canvas.addEventListener('mousedown', () => {
+             if(this.state === STATE.PLAYING) {
+                 this.player.jump();
+                 this.isMousePressed = true;
+             }
+        });
+        
+        canvas.addEventListener('mouseup', () => {
+             this.isMousePressed = false;
+        });
+
+        this.buildMenu();
+        this.loop();
+    },
+
+    updateHud: function() {
+        document.getElementById('current-level-display').innerText = this.level;
+        document.getElementById('attempt-count').innerText = this.attempt;
+    },
+
+    buildMenu: function() {
+        const grid = document.getElementById('level-grid');
+        grid.innerHTML = '';
+        for(let i=1; i<=10; i++) {
+            let btn = document.createElement('div');
+            btn.className = `level-btn ${i > this.unlocked ? 'locked' : ''}`;
+            btn.innerText = i;
+            if (i <= this.unlocked) {
+                btn.onclick = () => this.startLevel(i);
+            }
+            grid.appendChild(btn);
+        }
+
+        const skinGrid = document.getElementById('skin-picker');
+        skinGrid.innerHTML = '';
+        SKINS.forEach(color => {
+            let s = document.createElement('div');
+            s.className = 'color-opt';
+            s.style.backgroundColor = color;
+            s.onclick = () => {
+                this.player.color = color;
+                s.style.transform = "scale(1.2)";
+                setTimeout(()=>s.style.transform="scale(1)", 200);
+            };
+            skinGrid.appendChild(s);
+        });
+    },
+
+    startLevel: function(lvl) {
+        this.level = lvl;
+        this.attempt = 1; // Explicitly reset counter
+        this.objects = generateLevelData(lvl);
+        this.activeCheckpoint = null; 
+        
+        this.resetPhysics();
+        this.updateHud(); 
+
+        // Start music for the selected level
+        this.music.startLevelMusic(lvl);
+
+        // UI Updates
+        document.getElementById('menu-layer').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('game-container').style.cursor = 'none';
+        
+        this.state = STATE.PLAYING;
+    },
+
+    // flag isManual is true when user presses the restart button
+    restartLevel: function(isManual = false) {
+        if (!isManual && this.state !== STATE.PAUSED) {
+            // Only allow auto-restart if game state is PAUSED (i.e. dead)
+            return;
+        }
+
+        this.attempt++;
+        
+        this.resetPhysics(); // player.dead = false here
+        this.updateHud(); 
+        
+        // Restore checkpoint if exists
+        if (this.activeCheckpoint) {
+            this.player.x = this.activeCheckpoint.x;
+            this.player.y = this.activeCheckpoint.y;
+            this.player.mode = this.activeCheckpoint.mode;
+            this.cameraX = this.player.x - 200;
+        }
+
+        // Ensure music restarts if it was stopped/muted due to death
+        this.music.resumeMusic(); 
+
+        this.state = STATE.PLAYING;
+        document.getElementById('pause-layer').classList.add('hidden');
+        document.getElementById('win-layer').classList.add('hidden');
+        document.getElementById('game-container').style.cursor = 'none';
+    },
+
+    resetPhysics: function() {
+        this.player.reset(); // Resets player.dead to false
+        this.cameraX = 0;
+        this.particles = [];
+        this.isMousePressed = false;
+    },
+
+    pause: function() {
+        this.state = STATE.PAUSED;
+        this.music.pauseMusic();
+        document.getElementById('pause-layer').classList.remove('hidden');
+        document.getElementById('resume-btn').style.display = 'inline-block';
+        document.getElementById('pause-title').innerText = "PAUSED";
+        document.getElementById('game-container').style.cursor = 'default';
+    },
+
+    resume: function() {
+        this.state = STATE.PLAYING;
+        this.music.resumeMusic();
+        document.getElementById('pause-layer').classList.add('hidden');
+        document.getElementById('game-container').style.cursor = 'none';
+    },
+
+    die: function() {
+        if (this.player.dead) return; // Guard against rapid death
+
+        this.player.dead = true;
+        this.state = STATE.PAUSED; // Stop physics/input
+        this.music.muteOnDeath(); // Mute music immediately
+        
+        // Explosion particles
+        for(let i=0; i<20; i++) {
+            this.createParticles(this.player.x + 20, this.player.y + 20, 10, 'explosion');
+        }
+        
+        // Short delay before restart
+        setTimeout(() => {
+            this.restartLevel(false); 
+        }, 800);
+    },
+
+    win: function() {
+        this.state = STATE.WIN;
+        this.music.stopMusic();
+        if (this.level === this.unlocked && this.level < 10) {
+            this.unlocked++;
+            localStorage.setItem('gd_unlocked', this.unlocked);
+        }
+        document.getElementById('win-layer').classList.remove('hidden');
+        document.getElementById('game-container').style.cursor = 'default';
+        document.getElementById('hud').classList.add('hidden');
+    },
+    
+    nextLevel: function() {
+        if(this.level < 10) {
+            this.startLevel(this.level + 1);
+            document.getElementById('win-layer').classList.add('hidden');
+        } else {
+            this.toMenu();
+        }
+    },
+
+    toMenu: function() {
+        this.music.stopMusic();
+        this.state = STATE.MENU;
+        this.buildMenu();
+        document.getElementById('menu-layer').classList.remove('hidden');
+        document.getElementById('pause-layer').classList.add('hidden');
+        document.getElementById('win-layer').classList.add('hidden');
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('game-container').style.cursor = 'default';
+    },
+
+    createParticles: function(x, y, count, type) {
+        for(let i=0; i<count; i++) {
+            this.particles.push(new Particle(x, y, this.player.color, type));
+        }
+    },
+
+    update: function() {
+        if (this.state !== STATE.PLAYING && !this.player.dead) return;
+        
+        // If in UFO mode and key/mouse is pressed, apply continuous jump force
+        if (this.state === STATE.PLAYING && this.player.mode === 'ufo' && (this.player.isJumping || this.isMousePressed)) {
+            this.player.dy = UFO_JUMP; 
+        }
+
+        // Player only moves if game is PLAYING AND they are not in the dead/exploding state
+        if (this.state === STATE.PLAYING && !this.player.dead) {
+            this.player.x += SPEED_BASE;
+        }
+
+        this.player.update();
+
+        this.cameraX = this.player.x - 200;
+
+        const floorY = canvas.height - 100;
+        let onPlatform = false;
+
+        if (this.state === STATE.PLAYING) {
+            this.objects.forEach(obj => {
+                if (obj.x < this.player.x - 100 || obj.x > this.player.x + 200) return;
+
+                // AABB Collision
+                const collided = (
+                    this.player.x < obj.x + obj.w &&
+                    this.player.x + this.player.w > obj.x &&
+                    this.player.y < obj.y + obj.h &&
+                    this.player.y + this.player.h > obj.y
+                );
+                
+                if (collided) {
+
+                    if (obj.type === 'spike' || obj.type === 'spike_down') {
+                        this.die();
+                    } 
+                    else if (obj.type === 'block') {
+                        let pBottom = this.player.y + this.player.h;
+                        let isLanding = false;
+
+                        // Condition 1: Attempting to land (must be moving down or stopped)
+                        if (this.player.dy >= 0) { 
+                            // Check for clean top hit (within 15px vertical tolerance)
+                            if (pBottom > obj.y && pBottom < obj.y + 15) {
+                                
+                                // Successful land
+                                this.player.grounded = true;
+                                this.player.dy = 0;
+                                this.player.y = obj.y - this.player.h; 
+                                onPlatform = true;
+                                isLanding = true;
+                            }
+                        }
+
+                        // Condition 2: If we collided but it wasn't a clean land, it's a death.
+                        // This handles hitting the sides or the bottom of the block.
+                        if (!isLanding && this.player.mode === 'cube') {
+                            this.die();
+                        }
+                        
+                        // If UFO mode, hitting a block's sides/bottom should also kill the player
+                        // unless it was a soft bounce off the top (which is not handled by cube mode's landing)
+                        if (!isLanding && this.player.mode === 'ufo') {
+                             this.die();
+                        }
+                    }
+                    else if (obj.type === 'portal_ufo') {
+                        this.player.mode = 'ufo';
+                    }
+                    else if (obj.type === 'portal_cube') {
+                        this.player.mode = 'cube';
+                    }
+                    else if (obj.type === 'checkpoint') {
+                        if (this.activeCheckpoint !== obj) {
+                            this.activeCheckpoint = { 
+                                x: obj.x, 
+                                y: this.player.y, 
+                                mode: this.player.mode 
+                            };
+                            obj.triggered = true;
+                        }
+                    }
+                    else if (obj.type === 'finish') {
+                        // FIX for instant win bug: Only allow win if the player is past the starting area.
+                        if (this.player.x > 500) {
+                            this.win();
+                        }
+                    }
+                }
+            });
+        }
+        
+
+        if(!onPlatform && this.player.y + this.player.h < floorY && this.player.mode === 'cube') {
+            this.player.grounded = false;
+        }
+
+        // Particles Update
+        this.particles.forEach((p, i) => {
+            p.update();
+            if(p.life <= 0) this.particles.splice(i, 1);
+        });
+
+        // Progress Bar
+        const endX = this.objects[this.objects.length-1]?.x || 1;
+        const pct = Math.min(100, (this.player.x / endX) * 100);
+        document.getElementById('progress-bar').style.width = pct + "%";
+        
+        // Trail generation
+        if(this.state === STATE.PLAYING && !this.player.dead) {
+            if(Math.random() > 0.5) 
+                this.createParticles(this.player.x, this.player.y + this.player.h, 1, 'trail');
+        }
+    },
+
+    draw: function() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const palette = PALETTES[this.level - 1];
+
+        // Background
+        let bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        bgGrad.addColorStop(0, palette.bg);
+        bgGrad.addColorStop(1, "#000");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.save();
+        
+        // Camera Shake
+        if (this.player.dead) {
+            let shake = (Math.random() - 0.5) * 10;
+            ctx.translate(-this.cameraX + shake, shake);
+        } else {
+            ctx.translate(-this.cameraX, 0);
+        }
+
+        // Draw Floor
+        const floorY = canvas.height - 100;
+        ctx.fillStyle = palette.g1;
+        let floorOff = Math.floor(this.cameraX / 100) * 100;
+        for(let i=0; i<1200; i+=100) {
+             ctx.fillRect(floorOff + i, floorY, 100, 100);
+             ctx.fillStyle = palette.g2;
+             ctx.fillRect(floorOff + i, floorY, 100, 5);
+             ctx.fillStyle = palette.g1;
+        }
+
+        // Draw Particles
+        this.particles.forEach(p => p.draw(ctx));
+
+        // Draw Player
+        this.player.draw(ctx);
+
+        // Draw Objects
+        this.objects.forEach(obj => {
+            if (obj.x < this.cameraX - 100 || obj.x > this.cameraX + 1200) return;
+
+            if (obj.type === 'block') {
+                ctx.fillStyle = palette.g2;
+                ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+                ctx.strokeStyle = palette.obj;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(obj.x, obj.y, obj.w, obj.h);
+            } 
+            else if (obj.type === 'spike') {
+                ctx.fillStyle = palette.obj;
+                ctx.beginPath();
+                // Upward-facing spike (on floor or block top)
+                ctx.moveTo(obj.x, obj.y + obj.h);
+                ctx.lineTo(obj.x + obj.w/2, obj.y);
+                ctx.lineTo(obj.x + obj.w, obj.y + obj.h);
+                ctx.fill();
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = palette.obj;
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+            else if (obj.type === 'spike_down') {
+                 ctx.fillStyle = palette.obj;
+                 ctx.beginPath();
+                 // Downward-facing spike (on ceiling or block bottom)
+                 ctx.moveTo(obj.x, obj.y); // Top-Left
+                 ctx.lineTo(obj.x + obj.w/2, obj.y + obj.h); // Bottom-Center
+                 ctx.lineTo(obj.x + obj.w, obj.y); // Top-Right
+                 ctx.fill();
+                 ctx.shadowBlur = 10;
+                 ctx.shadowColor = palette.obj;
+                 ctx.stroke();
+                 ctx.shadowBlur = 0;
+            }
+            else if (obj.type === 'portal_ufo') {
+                // UFO Portal: A magenta rectangular gateway
+                ctx.fillStyle = "#ff00ff";
+                ctx.globalAlpha = 0.7;
+                ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+                
+                // Inner highlight
+                ctx.strokeStyle = "white";
+                ctx.lineWidth = 3;
+                ctx.strokeRect(obj.x + 5, obj.y + 5, obj.w - 10, obj.h - 10);
+                
+                // Text indicator
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = "white";
+                ctx.font = "16px 'Orbitron', sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("UFO", obj.x + obj.w / 2, obj.y + obj.h / 2 + 5);
+                ctx.textAlign = "start";
+            }
+            else if (obj.type === 'portal_cube') {
+                // Cube Portal: A green rectangular gateway
+                ctx.fillStyle = "#00ff00";
+                ctx.globalAlpha = 0.7;
+                ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+                
+                // Inner highlight
+                ctx.strokeStyle = "white";
+                ctx.lineWidth = 3;
+                ctx.strokeRect(obj.x + 5, obj.y + 5, obj.w - 10, obj.h - 10);
+                
+                // Text indicator
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = "white";
+                ctx.font = "16px 'Orbitron', sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("CUBE", obj.x + obj.w / 2, obj.y + obj.h / 2 + 5);
+                ctx.textAlign = "start";
+            }
+            else if (obj.type === 'checkpoint') {
+                ctx.fillStyle = obj.triggered ? "#00ff00" : "#555";
+                ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+            }
+        });
+
+        ctx.restore();
+    },
+
+    music: {
+        synth: null,
+        sequence: null,
+        
+        init: function() {
+            // Initialize Tone.js components
+            this.synth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "square" },
+                envelope: {
+                    attack: 0.005,
+                    decay: 0.1,
+                    sustain: 0.3,
+                    release: 1
+                }
+            });
+
+            // Add a low-pass filter and reverb for a synthetic, atmospheric feel
+            const filter = new Tone.Filter(3000, "lowpass").toDestination();
+            const reverb = new Tone.Reverb(1.5).toDestination();
+            this.synth.chain(filter, reverb);
+            this.synth.volume.value = -10; // Global volume adjustment
+        },
+
+        startLevelMusic: function(levelNum) {
+            // Lazy initialization
+            if (!this.synth) this.init();
+            
+            this.stopMusic();
+
+            const config = MUSIC_CONFIG[levelNum - 1];
+            if (!config) return;
+
+            // Start audio context on user interaction
+            if (Tone.context.state !== 'running') {
+                Tone.start();
+            }
+
+            Tone.Transport.bpm.value = config.bpm;
+
+            // Create a new sequence for the level
+            this.sequence = new Tone.Sequence((time, note) => {
+                this.synth.triggerAttackRelease(note, config.pattern, time);
+            }, config.notes, config.pattern).start(0);
+
+            Tone.Transport.start();
+            this.synth.volume.rampTo(-10, 0.5);
+        },
+
+        pauseMusic: function() {
+            Tone.Transport.pause();
+        },
+
+        resumeMusic: function() {
+            Tone.Transport.start();
+            this.synth.volume.rampTo(-10, 0.2); // Fade volume back in
+        },
+
+        muteOnDeath: function() {
+            this.synth.volume.rampTo(-30, 0.05); // Rapidly mute the music
+        },
+
+        stopMusic: function() {
+            if (this.sequence) {
+                this.sequence.stop();
+                this.sequence.dispose();
+                this.sequence = null;
+            }
+            Tone.Transport.stop();
+        }
+    },
+
+    loop: function() {
+        try {
+            requestAnimationFrame(() => game.loop());
+            game.update();
+            game.draw();
+        } catch(error) {
+            // Log any error that halts the game loop
+            console.error("Game loop error:", error);
+            // Show error message
+            game.state = STATE.PAUSED;
+            document.getElementById('pause-title').innerText = "FATAL ERROR! Check Console.";
+            document.getElementById('pause-layer').classList.remove('hidden');
+        }
+    }
+};
+
+// Start
+game.init();
+/* ============================
+   ADVANCED AUDIO ENGINE
+=============================== */
+
+const AudioEngine = {
+    synth: null,
+    sequence: null,
+    gain: null,
+    muted: false,
+
+    // Sound effects
+    sfx: {
+        jump: null,
+        checkpoint: null,
+        death: null,
+        portal: null,
+    },
+
+    init() {
+        // Global Volume
+        this.gain = new Tone.Gain(0.6).toDestination();
+
+        // Music Synth
+        this.synth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "sawtooth" },
+            envelope: { attack: 0.01, release: 0.1 }
+        }).connect(this.gain);
+
+        // --- Sound Effects ---
+        this.sfx.jump = new Tone.Player("https://cdn.jsdelivr.net/gh/jwilson8767/gd-sfx/jump.wav").connect(this.gain);
+        this.sfx.checkpoint = new Tone.Player("https://cdn.jsdelivr.net/gh/jwilson8767/gd-sfx/checkpoint.wav").connect(this.gain);
+        this.sfx.death = new Tone.Player("https://cdn.jsdelivr.net/gh/jwilson8767/gd-sfx/death.wav").connect(this.gain);
+        this.sfx.portal = new Tone.Player("https://cdn.jsdelivr.net/gh/jwilson8767/gd-sfx/portal.wav").connect(this.gain);
+    },
+
+    playJump() {
+        this.sfx.jump.start();
+    },
+
+    playCheckpoint() {
+        this.sfx.checkpoint.start();
+    },
+
+    playPortal() {
+        this.sfx.portal.start();
+    },
+
+    playDeath() {
+        this.sfx.death.start();
+    },
+
+    startLevelMusic(levelIdx) {
+        const cfg = MUSIC_CONFIG[levelIdx - 1];
+
+        Tone.Transport.bpm.value = cfg.bpm;
+
+        if (this.sequence) this.sequence.dispose();
+
+        this.sequence = new Tone.Sequence(
+            (time, note) => this.synth.triggerAttackRelease(note, cfg.pattern, time),
+            cfg.notes,
+            cfg.pattern
+        ).start(0);
+    },
+
+    pause() {
+        Tone.Transport.pause();
+    },
+
+    resume() {
+        Tone.Transport.start();
+    },
+
+    stop() {
+        Tone.Transport.stop();
+    },
+
+    mute() {
+        this.gain.gain.rampTo(0, 0.1);
+    },
+
+    unmute() {
+        this.gain.gain.rampTo(0.6, 0.1);
+    }
+};
+
+
+
+</script>
+</body>
+</html>
